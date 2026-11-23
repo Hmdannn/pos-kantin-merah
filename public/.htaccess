@@ -1,16 +1,29 @@
-# Disable directory browsing
-Options -Indexes
+# ----------------------------------------------------------------------
+# Rewrite engine (InfinityFree & Shared Hosting Compatible)
+# ----------------------------------------------------------------------
+# File ini dipakai sebagai .htaccess di folder yang menjadi document root:
+# - Skenario A (disarankan untuk InfinityFree): salin ISI public/ ke htdocs,
+#   lalu file ini menjadi htdocs/.htaccess.
+# - Skenario B: seluruh project di htdocs, file ini tetap di htdocs/public/.htaccess.
+#
+# PENTING: Jangan gunakan directive "Options" di InfinityFree (bisa memicu 403).
+# Options -Indexes
+# Options +FollowSymlinks
 
-# ----------------------------------------------------------------------
-# Rewrite engine
-# ----------------------------------------------------------------------
+DirectoryIndex index.php
+
+# Blokir akses ke file sensitif yang mungkin ikut ter-upload ke document root.
+<FilesMatch "(^\.env|^\.git|composer\.(json|lock)|spark|phpunit\.xml\.dist)$">
+	<IfModule authz_core_module>
+		Require all denied
+	</IfModule>
+	<IfModule !authz_core_module>
+		Deny from all
+	</IfModule>
+</FilesMatch>
 
 <IfModule mod_rewrite.c>
-	Options +FollowSymlinks
 	RewriteEngine On
-
-	# If installed in subfolder
-	RewriteBase /kantin-merah-pos/public/
 
 	# Redirect Trailing Slashes...
 	RewriteCond %{REQUEST_FILENAME} !-d
@@ -37,7 +50,3 @@ Options -Indexes
 	# can be sent to index.php, and everything works as normal.
 	ErrorDocument 404 index.php
 </IfModule>
-
-# Disable server signature start
-ServerSignature Off
-# Disable server signature end

@@ -47,9 +47,30 @@ if (getcwd() . DIRECTORY_SEPARATOR !== FCPATH) {
  */
 
 // LOAD OUR PATHS CONFIG FILE
-// This is the line that might need to be changed, depending on your folder structure.
-require FCPATH . '../app/Config/Paths.php';
-// ^^^ Change this line if you move your application folder
+// Mendukung berbagai struktur folder: default CI4 (public/), root htdocs, maupun subfolder core
+$pathsCandidates = [
+    FCPATH . '../app/Config/Paths.php',                  // Struktur standar: saat index.php berada di public/
+    FCPATH . 'app/Config/Paths.php',                     // Saat isi public/ ditaruh langsung di root htdocs berdampingan dengan app/
+    FCPATH . 'pos-kantin-merah/app/Config/Paths.php',    // Saat core project berada di subfolder htdocs/pos-kantin-merah/
+    FCPATH . '../pos-kantin-merah/app/Config/Paths.php', // Saat core project berada di luar htdocs
+    FCPATH . '../pos-app/app/Config/Paths.php',          // Struktur custom luar htdocs
+];
+
+$pathsPath = null;
+foreach ($pathsCandidates as $candidate) {
+    if (is_file($candidate)) {
+        $pathsPath = $candidate;
+        break;
+    }
+}
+
+if ($pathsPath === null) {
+    header('HTTP/1.1 503 Service Unavailable.', true, 503);
+    echo 'CodeIgniter Config/Paths.php file was not found. Please verify folder structure and $pathsPath in index.php.';
+    exit(3); // EXIT_CONFIG
+}
+
+require $pathsPath;
 
 $paths = new Paths();
 

@@ -1,4 +1,7 @@
 # CodeIgniter 4 Environment & Writable Files
+.env
+.env.*
+*.env
 /env
 /writable/*
 !/writable/index.html
