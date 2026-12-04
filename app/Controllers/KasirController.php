@@ -216,6 +216,43 @@ class KasirController extends BaseController
         ]);
     }
 
+    /**
+     * Detail satu transaksi untuk modal di halaman riwayat.
+     */
+    public function riwayatDetail($idPesanan)
+    {
+        $pesanan = $this->pesananModel->find($idPesanan);
+
+        if (!$pesanan) {
+            return $this->response
+                ->setStatusCode(404)
+                ->setJSON([
+                    'status'  => false,
+                    'message' => 'Pesanan tidak ditemukan.'
+                ]);
+        }
+
+        $items = $this->detailPesananModel
+            ->select('detail_pesanan.*, menu.nama_menu, menu.harga, menu.foto')
+            ->join('menu', 'menu.id_menu = detail_pesanan.id_menu', 'left')
+            ->where('detail_pesanan.id_pesanan', $idPesanan)
+            ->orderBy('detail_pesanan.id_detail', 'ASC')
+            ->findAll();
+
+        $pembayaran = $this->pembayaranModel
+            ->where('id_pesanan', $idPesanan)
+            ->first();
+
+        return $this->response->setJSON([
+            'status' => true,
+            'data'   => [
+                'pesanan'    => $pesanan,
+                'items'      => $items,
+                'pembayaran' => $pembayaran,
+            ],
+        ]);
+    }
+
     /*
      * ==========================================
      * MENANDAI PESANAN SUDAH DIAMBIL

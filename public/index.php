@@ -50,6 +50,7 @@ if (getcwd() . DIRECTORY_SEPARATOR !== FCPATH) {
 // Mendukung berbagai struktur folder: default CI4 (public/), root htdocs, maupun subfolder core
 $pathsCandidates = [
     FCPATH . '../app/Config/Paths.php',                  // Struktur standar: saat index.php berada di public/
+    FCPATH . 'pos-app/app/Config/Paths.php',             // Struktur InfinityFree FTP: public/* di htdocs/, core di htdocs/pos-app/
     FCPATH . 'app/Config/Paths.php',                     // Saat isi public/ ditaruh langsung di root htdocs berdampingan dengan app/
     FCPATH . 'pos-kantin-merah/app/Config/Paths.php',    // Saat core project berada di subfolder htdocs/pos-kantin-merah/
     FCPATH . '../pos-kantin-merah/app/Config/Paths.php', // Saat core project berada di luar htdocs

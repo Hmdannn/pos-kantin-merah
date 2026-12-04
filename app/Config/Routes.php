@@ -67,6 +67,14 @@ $routes->get(
     ]
 );
 
+$routes->get(
+    'kasir/riwayat/(:num)',
+    'KasirController::riwayatDetail/$1',
+    [
+        'filter' => ['auth', 'role:kasir']
+    ]
+);
+
 // Kompatibilitas tautan lama: Pemrosesan Dapur sekarang menjadi Riwayat Transaksi.
 $routes->get(
     'kasir/pemrosesan',
