@@ -1,50 +1,12 @@
 <?php
 $namaKasir = (string) (session()->get('nama') ?? 'Kasir');
 
-$mejaShort = static function ($value): string {
-    $value = trim((string) $value);
-    if ($value === '') {
-        return '—';
-    }
-
-    return preg_replace('/^meja\s+/i', '', $value) ?: $value;
-};
-
 $kasTunai = (float) ($shiftAktif['total_kas_tunai'] ?? 0);
 $kasQris  = (float) ($shiftAktif['total_kas_qris'] ?? 0);
 $kasTotal = $kasTunai + $kasQris;
 $pctTunai = $kasTotal > 0 ? (int) round(($kasTunai / $kasTotal) * 100) : 0;
 $pctQris  = $kasTotal > 0 ? 100 - $pctTunai : 0;
 
-$statusClass = static function (?string $status): string {
-    return match ($status) {
-        'Menunggu Pembayaran' => 'st-wait',
-        'Dibayar'             => 'st-paid',
-        'Diproses'            => 'st-proc',
-        'Siap Diambil'        => 'st-ready',
-        'Selesai'             => 'st-done',
-        'Dibatalkan', 'Kadaluarsa' => 'st-cancel',
-        default               => 'st-done',
-    };
-};
-
-$searchText = static function (array $p): string {
-    $parts = [
-        (string) ($p['kode_pesanan'] ?? ''),
-        (string) ($p['nama_customer'] ?? ''),
-        (string) ($p['nomor_meja'] ?? ''),
-        (string) ($p['id_customer'] ?? ''),
-        (string) ($p['status'] ?? ''),
-        (string) ($p['total_bayar'] ?? ''),
-    ];
-
-    foreach (($p['items'] ?? []) as $item) {
-        $parts[] = (string) ($item['nama_menu'] ?? '');
-        $parts[] = (string) ($item['catatan_khusus'] ?? '');
-    }
-
-    return mb_strtolower(implode(' ', $parts));
-};
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -67,7 +29,7 @@ $searchText = static function (array $p): string {
         <button type="button" class="kasir-menu-toggle" aria-label="Buka menu navigasi" aria-controls="kasirSidebar" aria-expanded="false">&#9776;</button>
         <div class="topbar-heading-copy">
           <h1>Dashboard Kasir</h1>
-          <p class="topbar-sub">Selamat datang, <?= esc($namaKasir) ?> &bull; <?= date('d/m/Y') ?></p>
+          <p class="topbar-sub">Selamat datang, <?= esc($namaKasir) ?><span class="topbar-date"> &bull; <?= date('d/m/Y') ?></span></p>
         </div>
       </div>
 
@@ -79,7 +41,7 @@ $searchText = static function (array $p): string {
 
         <a class="btn btn-brand" href="<?= site_url('kasir/antrean') ?>">
           <svg class="i"><use href="#i-inbox"/></svg>
-          <span>Antrean Customer</span>
+          <span>Antrean<span class="antrean-extra"> Customer</span></span>
         </a>
 
         <div class="user-pill">Role: Kasir</div>
@@ -95,9 +57,9 @@ $searchText = static function (array $p): string {
           <svg class="i"><use href="#i-moon"/></svg>
         </button>
 
-        <button type="button" class="icon-btn bell" aria-label="Notifikasi" onclick="toast('Tidak ada notifikasi baru saat ini.')">
+        <button type="button" class="icon-btn bell" id="kasirNotificationButton" aria-label="Notifikasi pesanan">
           <svg class="i"><use href="#i-bell"/></svg>
-          <span class="bell-dot" aria-hidden="true"></span>
+          <span class="bell-dot" id="kasirNotificationDot" aria-hidden="true" hidden></span>
         </button>
       </div>
     </div>
@@ -105,16 +67,23 @@ $searchText = static function (array $p): string {
     <div class="content" id="dashboard">
       <!-- Kartu statistik (Sesuai Desain Manajerial) -->
       <div class="stats">
-        <article class="stat">
+        <article class="stat stat-pending <?= $jumlahMenunggu > 0 ? 'is-attention' : '' ?>" id="statMenungguCard">
           <div class="stat-top">
-            <span class="stat-label">Menunggu bayar tunai</span>
-            <div class="stat-ic ic-pink"><svg class="i"><use href="#i-wallet"/></svg></div>
-          </div>
-          <div class="stat-val"><?= count($pesananTunai) ?></div>
-          <div class="stat-bottom">
-            <span class="trend <?= count($pesananTunai) > 0 ? 'trend-amber' : 'trend-gray' ?>">
-              <?= count($pesananTunai) > 0 ? 'Perlu tindakan' : 'Tidak ada antrean' ?>
+            <span class="stat-label">
+              <span class="stat-label-full">Menunggu pembayaran</span>
+              <span class="stat-label-short">Menunggu bayar</span>
             </span>
+            <div class="stat-ic ic-pink"><svg class="i"><use href="#i-clock"/></svg></div>
+          </div>
+          <div class="pending-split">
+            <div class="pending-row<?= $jumlahTunai > 0 ? ' has-value' : '' ?>" id="pendingTunaiRow">
+              <span class="pending-name"><span class="pending-dot cash"></span>Tunai</span>
+              <span class="pending-count" id="statTunaiCount"><?= (int) $jumlahTunai ?></span>
+            </div>
+            <div class="pending-row<?= $jumlahQris > 0 ? ' has-value' : '' ?>" id="pendingQrisRow">
+              <span class="pending-name"><span class="pending-dot qris"></span>QRIS</span>
+              <span class="pending-count" id="statQrisCount"><?= (int) $jumlahQris ?></span>
+            </div>
           </div>
         </article>
 
@@ -123,10 +92,10 @@ $searchText = static function (array $p): string {
             <span class="stat-label">Siap diserahkan</span>
             <div class="stat-ic ic-green"><svg class="i"><use href="#i-bag"/></svg></div>
           </div>
-          <div class="stat-val"><?= count($pesananSiap) ?></div>
+          <div class="stat-val" id="statSiapVal"><?= (int) $jumlahSiap ?></div>
           <div class="stat-bottom">
-            <span class="trend <?= count($pesananSiap) > 0 ? 'trend-green' : 'trend-gray' ?>">
-              <?= count($pesananSiap) > 0 ? 'Siap antar' : 'Belum ada' ?>
+            <span class="trend <?= $jumlahSiap > 0 ? 'trend-green' : 'trend-gray' ?>" id="statSiapTrend">
+              <?= $jumlahSiap > 0 ? 'Siap antar' : 'Belum ada' ?>
             </span>
           </div>
         </article>
@@ -136,9 +105,9 @@ $searchText = static function (array $p): string {
             <span class="stat-label">Pesanan di dapur</span>
             <div class="stat-ic ic-blue"><svg class="i"><use href="#i-fire"/></svg></div>
           </div>
-          <div class="stat-val"><?= (int) $jumlahDapurAktif ?></div>
+          <div class="stat-val" id="statDapurVal"><?= (int) $jumlahDapurAktif ?></div>
           <div class="stat-bottom">
-            <span class="trend <?= $jumlahDapurAktif > 0 ? 'trend-blue' : 'trend-gray' ?>">
+            <span class="trend <?= $jumlahDapurAktif > 0 ? 'trend-blue' : 'trend-gray' ?>" id="statDapurTrend">
               <?= $jumlahDapurAktif > 0 ? 'Sedang diproses' : 'Dapur kosong' ?>
             </span>
           </div>
@@ -160,56 +129,20 @@ $searchText = static function (array $p): string {
 
       <!-- Pesanan terbaru + ringkasan shift -->
       <div class="dash-grid">
-        <section class="panel">
+        <section class="panel" id="pesananPanel">
           <div class="panel-head">
             <div>
               <h2>Pesanan Terbaru</h2>
-              <p class="panel-sub">Transaksi yang sudah dibayar dan diteruskan ke dapur</p>
+              <p class="panel-sub">Pesanan QRIS &amp; tunai muncul otomatis di sini</p>
             </div>
-            <a class="link" href="<?= site_url('kasir/riwayat') ?>">Lihat Semua <svg class="i"><use href="#i-chev"/></svg></a>
+            <div class="panel-head-actions">
+              <span class="live-chip" title="Diperbarui otomatis setiap 5 detik"><span class="live-dot"></span>Live</span>
+              <a class="link" href="<?= site_url('kasir/riwayat') ?>">Lihat Semua <svg class="i"><use href="#i-chev"/></svg></a>
+            </div>
           </div>
 
-          <div class="tbl-wrap">
-            <table class="orders-table">
-              <thead>
-                <tr>
-                  <th>Antrean</th>
-                  <th>Pesanan</th>
-                  <th>Pemesan</th>
-                  <th>Total</th>
-                  <th>Status</th>
-                  <th>Waktu</th>
-                </tr>
-              </thead>
-              <tbody>
-              <?php if (empty($pesananBaruMasuk)): ?>
-                <tr>
-                  <td colspan="6">
-                    <div class="table-empty">
-                      <svg class="i"><use href="#i-inbox"/></svg>
-                      Belum ada transaksi yang masuk ke dapur.
-                    </div>
-                  </td>
-                </tr>
-              <?php else: ?>
-                <?php foreach ($pesananBaruMasuk as $p): ?>
-                  <tr data-search="<?= esc($searchText($p)) ?>">
-                    <td><span class="qbadge"><?= format_no_antrian($p['no_antrian'] ?? null) ?></span></td>
-                    <td>
-                      <div class="cell-strong"><?= esc($p['kode_pesanan']) ?></div>
-                      <div class="cell-sub">Meja <?= esc($mejaShort($p['nomor_meja'] ?? '')) ?></div>
-                    </td>
-                    <td>
-                      <div class="cell-strong"><?= esc(!empty($p['nama_customer']) ? $p['nama_customer'] : 'Pelanggan') ?></div>
-                    </td>
-                    <td class="num">Rp <?= number_format((float) $p['total_bayar'], 0, ',', '.') ?></td>
-                    <td><span class="pill <?= $statusClass($p['status'] ?? null) ?>"><?= esc($p['status']) ?></span></td>
-                    <td class="muted nowrap"><?= date('H:i', strtotime($p['waktu_pesan'])) ?></td>
-                  </tr>
-                <?php endforeach; ?>
-              <?php endif; ?>
-              </tbody>
-            </table>
+          <div class="incoming-list" id="pesananTerbaruBody">
+            <?= view('kasir/_pesanan_terbaru_rows', ['pesananBaruMasuk' => $pesananBaruMasuk]) ?>
           </div>
         </section>
 
@@ -302,6 +235,23 @@ function toast(msg, err) {
     setTimeout(() => t.remove(), 4000);
 }
 
+const pendingOrderNotifications = [];
+const kasirNotificationDot = document.getElementById('kasirNotificationDot');
+
+function showPendingOrderNotifications() {
+    if (pendingOrderNotifications.length === 0) {
+        toast('Belum ada pesanan baru.');
+        return;
+    }
+
+    const messages = pendingOrderNotifications.splice(0);
+    kasirNotificationDot.hidden = true;
+    messages.forEach(message => toast(message));
+}
+
+document.getElementById('kasirNotificationButton')
+    .addEventListener('click', showPendingOrderNotifications);
+
 function konfirmasi(judul, pesan, label) {
     return new Promise(resolve => {
         const d = document.getElementById('dlg');
@@ -368,19 +318,157 @@ async function tutupShift(idShift, btn) {
 }
 
 /* ---------- Pencarian tampilan ---------- */
+function applyOrderSearch() {
+    const input = document.getElementById('orderSearch');
+    if (!input) return;
+
+    const q = input.value.toLowerCase().trim();
+
+    document.querySelectorAll('[data-search]').forEach(function (el) {
+        const hay = (el.getAttribute('data-search') || '').toLowerCase();
+        el.style.display = (!q || hay.includes(q)) ? '' : 'none';
+    });
+}
+
 (function () {
     const input = document.getElementById('orderSearch');
     if (!input) return;
 
-    input.addEventListener('input', function () {
-        const q = this.value.toLowerCase().trim();
-
-        document.querySelectorAll('[data-search]').forEach(function (el) {
-            const hay = (el.getAttribute('data-search') || '').toLowerCase();
-            el.style.display = (!q || hay.includes(q)) ? '' : 'none';
-        });
-    });
+    input.addEventListener('input', applyOrderSearch);
+    applyOrderSearch();
 })();
+
+/* ---------- Polling pesanan terbaru ---------- */
+const LATEST_ORDERS_API = '<?= site_url('kasir/pesanan-terbaru/data') ?>';
+let latestOrdersHtml = null;
+let latestOrdersBusy = false;
+let knownOrderIds = new Set(
+    Array.from(document.querySelectorAll('#pesananTerbaruBody [data-order-id]'))
+        .map(row => row.dataset.orderId)
+);
+let knownOrderStatuses = new Map(
+    Array.from(document.querySelectorAll('#pesananTerbaruBody [data-order-id]'))
+        .map(row => [row.dataset.orderId, row.dataset.orderStatus])
+);
+
+function notifyNewOrder(row) {
+    const orderId = row.dataset.orderId;
+    const orderCode = row.dataset.orderCode;
+    const queue = row.dataset.orderQueue;
+    const method = row.dataset.orderMethod;
+    const customer = row.dataset.orderCustomer;
+    const message = 'Pesanan baru ' + (queue || orderCode || ('#' + orderId))
+        + (customer ? ' · ' + customer : '')
+        + (method ? ' · ' + method : '');
+
+    pendingOrderNotifications.push(message);
+    if (kasirNotificationDot) kasirNotificationDot.hidden = false;
+    toast(message);
+
+    const panel = document.getElementById('pesananPanel');
+    if (panel) {
+        panel.classList.add('flash');
+        setTimeout(() => panel.classList.remove('flash'), 1200);
+    }
+}
+
+function notifyExpiredOrder(row) {
+    const orderId = row.dataset.orderId;
+    const orderCode = row.dataset.orderCode;
+    const message = 'Pesanan ID ' + orderId
+        + (orderCode ? ' (' + orderCode + ')' : '')
+        + ' kadaluarsa karena tidak dibayar dalam 5 menit.';
+
+    pendingOrderNotifications.push(message);
+    if (kasirNotificationDot) kasirNotificationDot.hidden = false;
+    toast(message, true);
+}
+
+function updateStat(prefix, value, activeText, idleText, activeClass) {
+    const val = document.getElementById(prefix + 'Val');
+    const trend = document.getElementById(prefix + 'Trend');
+
+    if (val) val.textContent = String(value);
+
+    if (trend) {
+        trend.textContent = value > 0 ? activeText : idleText;
+        trend.className = 'trend ' + (value > 0 ? activeClass : 'trend-gray');
+    }
+}
+
+async function refreshLatestOrders() {
+    if (latestOrdersBusy || document.hidden) return;
+
+    latestOrdersBusy = true;
+
+    try {
+        const response = await fetch(LATEST_ORDERS_API, {
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            cache: 'no-store'
+        });
+
+        if (!response.ok) return;
+
+        const data = await response.json();
+        if (!data || !data.status) return;
+
+        if (typeof data.html === 'string') {
+            const parsedHtml = new DOMParser().parseFromString(data.html, 'text/html');
+            const orderRows = Array.from(parsedHtml.querySelectorAll('[data-order-id]'));
+            const newOrderRows = orderRows.filter(row => !knownOrderIds.has(row.dataset.orderId));
+            const expiredOrderRows = orderRows.filter(row =>
+                knownOrderStatuses.get(row.dataset.orderId) === 'Menunggu Pembayaran'
+                && row.dataset.orderStatus === 'Kadaluarsa'
+            );
+            knownOrderIds = new Set(orderRows.map(row => row.dataset.orderId));
+            knownOrderStatuses = new Map(
+                orderRows.map(row => [row.dataset.orderId, row.dataset.orderStatus])
+            );
+            newOrderRows.forEach(notifyNewOrder);
+            expiredOrderRows.forEach(notifyExpiredOrder);
+        }
+
+        if (typeof data.html === 'string' && data.html !== latestOrdersHtml) {
+            latestOrdersHtml = data.html;
+            const body = document.getElementById('pesananTerbaruBody');
+            if (body) {
+                body.innerHTML = data.html;
+                applyOrderSearch();
+            }
+        }
+
+        if (data.counts) {
+            const menunggu = Number(data.counts.menunggu || 0);
+            const tunai = Number(data.counts.tunai || 0);
+            const qris = Number(data.counts.qris || 0);
+
+            const tunaiCount = document.getElementById('statTunaiCount');
+            const qrisCount = document.getElementById('statQrisCount');
+            const tunaiRow = document.getElementById('pendingTunaiRow');
+            const qrisRow = document.getElementById('pendingQrisRow');
+            const menungguCard = document.getElementById('statMenungguCard');
+
+            if (tunaiCount) tunaiCount.textContent = String(tunai);
+            if (qrisCount) qrisCount.textContent = String(qris);
+            if (tunaiRow) tunaiRow.classList.toggle('has-value', tunai > 0);
+            if (qrisRow) qrisRow.classList.toggle('has-value', qris > 0);
+            if (menungguCard) menungguCard.classList.toggle('is-attention', menunggu > 0);
+
+            updateStat('statSiap', Number(data.counts.siap || 0), 'Siap antar', 'Belum ada', 'trend-green');
+            updateStat('statDapur', Number(data.counts.dapur || 0), 'Sedang diproses', 'Dapur kosong', 'trend-blue');
+        }
+    } catch (e) {
+        /* Abaikan error sementara; coba lagi pada interval berikutnya. */
+    } finally {
+        latestOrdersBusy = false;
+    }
+}
+
+refreshLatestOrders();
+setInterval(refreshLatestOrders, 5000);
+document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) refreshLatestOrders();
+});
 </script>
 </body>
 </html>

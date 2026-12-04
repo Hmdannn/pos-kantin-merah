@@ -8,20 +8,6 @@ class AuthController extends BaseController
 {
     public function login()
     {
-        // Jika sudah login, langsung arahkan ke dashboard role yang sesuai
-        $session = session();
-        if ($session->get('logged_in')) {
-            $role = strtolower(trim((string) $session->get('role')));
-            switch ($role) {
-                case 'kasir':
-                    return redirect()->to(site_url('kasir'));
-                case 'dapur':
-                    return redirect()->to(site_url('dapur'));
-                case 'manajerial':
-                    return redirect()->to(site_url('manajerial'));
-            }
-        }
-
         return view('auth/login');
     }
 

@@ -43,6 +43,14 @@ $routes->get(
     ]
 );
 
+$routes->get(
+    'kasir/pesanan-terbaru/data',
+    'KasirController::pesananTerbaruData',
+    [
+        'filter' => ['auth', 'role:kasir']
+    ]
+);
+
 $routes->post(
     'kasir/pesanan/(:num)/selesai',
     'KasirController::selesai/$1',

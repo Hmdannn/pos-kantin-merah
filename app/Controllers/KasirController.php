@@ -35,36 +35,17 @@ class KasirController extends BaseController
             ->where('waktu_selesai', null)
             ->first();
 
-        // 2. Antrean customer: pembayaran tunai dan pesanan siap diambil.
-        [$pesananTunai, $pesananSiap] = $this->ambilPesananAntrean();
-
-        // 3. Transaksi baru yang sudah dibayar dan siap masuk dapur.
-        $pesananBaruMasuk = $this->pesananModel
-            ->select('id_pesanan, no_antrian, kode_pesanan, id_customer, nama_customer, nomor_meja, status, total_bayar, waktu_pesan, updated_at')
-            ->where('status', 'Dibayar')
-            ->where('waktu_pesan >=', date('Y-m-d 00:00:00'))
-            ->orderBy('no_antrian', 'DESC')
-            ->limit(5)
-            ->findAll();
-
-        // Tampilkan 5 transaksi terbaru dari nomor antrian terkecil
-        // agar urutan baca tetap kronologis.
-        usort($pesananBaruMasuk, static function ($a, $b) {
-            return ((int) ($a['no_antrian'] ?? 0)) <=> ((int) ($b['no_antrian'] ?? 0));
-        });
-
-        // 5. Riwayat lengkap ada di halaman sidebar tersendiri.
-        $jumlahDapurAktif = $this->pesananModel
-            ->whereIn('status', ['Dibayar', 'Diproses'])
-            ->where('waktu_pesan >=', date('Y-m-d 00:00:00'))
-            ->countAllResults();
+        // 2. Ringkasan dashboard: pesanan terbaru + jumlah antrean.
+        $dashboard = $this->getDashboardSnapshot();
 
         return view('kasir/index', [
             'shiftAktif'        => $shiftAktif,
-            'pesananTunai'      => $pesananTunai,
-            'pesananSiap'       => $pesananSiap,
-            'pesananBaruMasuk'  => $pesananBaruMasuk,
-            'jumlahDapurAktif'  => $jumlahDapurAktif,
+            'jumlahMenunggu'    => $dashboard['jumlahMenunggu'],
+            'jumlahTunai'       => $dashboard['jumlahTunai'],
+            'jumlahQris'        => $dashboard['jumlahQris'],
+            'jumlahSiap'        => $dashboard['jumlahSiap'],
+            'pesananBaruMasuk'  => $dashboard['pesananBaruMasuk'],
+            'jumlahDapurAktif'  => $dashboard['jumlahDapurAktif'],
         ]);
     }
 
@@ -90,7 +71,88 @@ class KasirController extends BaseController
     }
 
     /**
-     * Data antrean yang dipakai dashboard dan halaman antrean.
+     * Endpoint polling ringkasan dashboard kasir.
+     *
+     * Dipakai halaman dashboard untuk memperbarui daftar pesanan terbaru
+     * dan jumlah antrean tanpa harus me-reload seluruh halaman.
+     */
+    public function pesananTerbaruData()
+    {
+        $dashboard = $this->getDashboardSnapshot();
+
+        return $this->response->setJSON([
+            'status' => true,
+            'html'   => view('kasir/_pesanan_terbaru_rows', [
+                'pesananBaruMasuk' => $dashboard['pesananBaruMasuk'],
+            ]),
+            'counts' => [
+                'menunggu' => $dashboard['jumlahMenunggu'],
+                'tunai'    => $dashboard['jumlahTunai'],
+                'qris'     => $dashboard['jumlahQris'],
+                'siap'     => $dashboard['jumlahSiap'],
+                'dapur'    => $dashboard['jumlahDapurAktif'],
+            ],
+            'orders' => array_map(static function (array $p): array {
+                return [
+                    'id_pesanan'    => (int) $p['id_pesanan'],
+                    'kode_pesanan'  => $p['kode_pesanan'],
+                    'no_antrian'    => $p['no_antrian'] === null ? null : (int) $p['no_antrian'],
+                    'nama_customer' => $p['nama_customer'],
+                    'nomor_meja'    => $p['nomor_meja'],
+                    'metode_bayar'  => $p['metode_bayar'],
+                    'status'        => $p['status'],
+                ];
+            }, $dashboard['pesananBaruMasuk']),
+        ]);
+    }
+
+    /**
+     * Data ringkasan dashboard kasir.
+     *
+     * @return array{pesananBaruMasuk: array, jumlahMenunggu: int, jumlahTunai: int, jumlahQris: int, jumlahSiap: int, jumlahDapurAktif: int}
+     */
+    private function getDashboardSnapshot(): array
+    {
+        // Semua status ikut ditampilkan supaya pesanan customer yang masih
+        // "Menunggu Pembayaran" juga langsung terlihat oleh kasir.
+        $pesananBaruMasuk = $this->pesananModel
+            ->select('id_pesanan, no_antrian, kode_pesanan, id_customer, nama_customer, nomor_meja, metode_bayar, status, total_bayar, waktu_pesan, updated_at')
+            ->orderBy('waktu_pesan', 'DESC')
+            ->orderBy('id_pesanan', 'DESC')
+            ->limit(5)
+            ->findAll();
+
+        $jumlahTunai = $this->pesananModel
+            ->where('status', 'Menunggu Pembayaran')
+            ->where('metode_bayar', 'Tunai')
+            ->countAllResults();
+
+        $jumlahQris = $this->pesananModel
+            ->where('status', 'Menunggu Pembayaran')
+            ->where('metode_bayar', 'QRIS')
+            ->countAllResults();
+
+        $jumlahSiap = $this->pesananModel
+            ->where('status', 'Siap Diambil')
+            ->countAllResults();
+
+        $jumlahDapurAktif = $this->pesananModel
+            ->whereIn('status', ['Dibayar', 'Diproses'])
+            ->where('waktu_pesan >=', date('Y-m-d 00:00:00'))
+            ->countAllResults();
+
+        return [
+            'pesananBaruMasuk' => $pesananBaruMasuk,
+            'jumlahMenunggu'   => $jumlahTunai + $jumlahQris,
+            'jumlahTunai'      => $jumlahTunai,
+            'jumlahQris'       => $jumlahQris,
+            'jumlahSiap'       => $jumlahSiap,
+            'jumlahDapurAktif' => $jumlahDapurAktif,
+        ];
+    }
+
+    /**
+     * Data antrean yang dipakai halaman Antrean Customer.
      *
      * @return array{0: array, 1: array}
      */
