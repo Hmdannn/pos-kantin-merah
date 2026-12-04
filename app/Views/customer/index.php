@@ -1556,6 +1556,13 @@
 
         async function submitOrder(e) {
             e.preventDefault();
+            const submitBtn = e.target ? e.target.querySelector('button[type="submit"]') : null;
+            const originalBtnText = submitBtn ? submitBtn.textContent : '';
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'Memproses pesanan...';
+            }
+
             const metodePilihan = document.querySelector('input[name="metodeBayar"]:checked').value;
             const payload = {
                 nama_customer: document.getElementById('namaCustomer').value,
@@ -1566,12 +1573,27 @@
             };
 
             try {
-                const response = await fetch('<?= base_url('customer/checkout') ?>', {
+                const checkoutUrl = new URL('<?= site_url('customer/checkout') ?>', window.location.origin);
+                const sameOriginUrl = window.location.origin + checkoutUrl.pathname + checkoutUrl.search;
+
+                const response = await fetch(sameOriginUrl, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'same-origin',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
                     body: JSON.stringify(payload)
                 });
-                const result = await response.json();
+
+                const rawText = await response.text();
+                let result = null;
+                try {
+                    result = rawText ? JSON.parse(rawText) : null;
+                } catch (parseErr) {
+                    result = null;
+                }
 
                 if (response.ok && result && result.status === true) {
                     cart = [];
@@ -1592,11 +1614,19 @@
                         openCustomerStatus(kode);
                     }
                 } else {
-                    alert((result && result.message) ? result.message : 'Gagal membuat pesanan.');
+                    const serverMessage = (result && result.message)
+                        ? result.message
+                        : ('Gagal membuat pesanan (HTTP ' + response.status + ').');
+                    alert(serverMessage);
                 }
             } catch (err) {
                 console.error(err);
-                alert('Terjadi kesalahan koneksi jaringan.');
+                alert('Terjadi kesalahan koneksi jaringan. Pastikan koneksi stabil lalu coba lagi.');
+            } finally {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = originalBtnText || 'Buat Pesanan Sekarang';
+                }
             }
         }
 

@@ -962,10 +962,14 @@
 
 <script>
 
-    const CUSTOMER_STATUS_API =
-        <?= json_encode(
-            site_url('customer/pesanan')
-        ) ?>;
+    const CUSTOMER_STATUS_API = (function () {
+        try {
+            const parsed = new URL(<?= json_encode(site_url('customer/pesanan')) ?>, window.location.origin);
+            return window.location.origin + parsed.pathname.replace(/\/$/, '');
+        } catch (e) {
+            return <?= json_encode(site_url('customer/pesanan')) ?>;
+        }
+    })();
 
     const CUSTOMER_STATUS_STORAGE =
         'kantin_merah_last_order';

@@ -58,6 +58,13 @@ class CustomerOrderController extends BaseController
     public function checkout()
     {
         $payload = $this->request->getJSON(true);
+        if (!is_array($payload)) {
+            $rawBody = (string) $this->request->getBody();
+            $decoded = json_decode($rawBody, true);
+            if (is_array($decoded)) {
+                $payload = $decoded;
+            }
+        }
 
         if (!is_array($payload) || empty($payload['items'])) {
             return $this->response->setStatusCode(400)->setJSON([

@@ -199,4 +199,46 @@ class App extends BaseConfig
      * @see http://www.w3.org/TR/CSP/
      */
     public bool $CSPEnabled = false;
+
+    public function __construct()
+    {
+        parent::__construct();
+
+        // Sinkronkan scheme (http/https) & host pada web request agar
+        // base_url()/site_url() tidak memicu Mixed Content atau CORS error.
+        if (PHP_SAPI !== 'cli' && !empty($_SERVER['HTTP_HOST'])) {
+            $host = trim((string) $_SERVER['HTTP_HOST']);
+            if (preg_match('/^[a-z0-9.\-:\[\]]+$/i', $host)) {
+                $isHttps = (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off')
+                    || (!empty($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower((string) $_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https')
+                    || (!empty($_SERVER['HTTP_CF_VISITOR']) && str_contains((string) $_SERVER['HTTP_CF_VISITOR'], '"scheme":"https"'))
+                    || (isset($_SERVER['SERVER_PORT']) && (int) $_SERVER['SERVER_PORT'] === 443);
+
+                $scheme         = $isHttps ? 'https' : 'http';
+                $requestUri     = (string) ($_SERVER['REQUEST_URI'] ?? '/');
+                $requestPath    = (string) (parse_url($requestUri, PHP_URL_PATH) ?: '/');
+                $scriptDir      = rtrim(str_replace('\\', '/', dirname((string) ($_SERVER['SCRIPT_NAME'] ?? ''))), '/');
+                $configuredPath = trim((string) (parse_url($this->baseURL, PHP_URL_PATH) ?: '/'), '/');
+
+                $basePath = '/';
+                if ($scriptDir !== '' && $scriptDir !== '/') {
+                    if ($requestPath === $scriptDir || str_starts_with($requestPath, $scriptDir . '/')) {
+                        $basePath = $scriptDir . '/';
+                    } elseif (str_ends_with($scriptDir, '/public')) {
+                        $parentDir = substr($scriptDir, 0, -strlen('/public'));
+                        if ($parentDir !== '' && ($requestPath === $parentDir || str_starts_with($requestPath, $parentDir . '/'))) {
+                            $basePath = $parentDir . '/';
+                        }
+                    }
+                } elseif ($configuredPath !== '') {
+                    $prefix = '/' . $configuredPath;
+                    if ($requestPath === $prefix || str_starts_with($requestPath, $prefix . '/')) {
+                        $basePath = $prefix . '/';
+                    }
+                }
+
+                $this->baseURL = $scheme . '://' . $host . $basePath;
+            }
+        }
+    }
 }

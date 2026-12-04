@@ -1,41 +1,21 @@
 # ----------------------------------------------------------------------
 # Rewrite engine (InfinityFree & Shared Hosting Compatible)
 # ----------------------------------------------------------------------
-# File ini dipakai sebagai .htaccess di folder yang menjadi document root:
-# - Skenario A (disarankan untuk InfinityFree): salin ISI public/ ke htdocs,
-#   lalu file ini menjadi htdocs/.htaccess.
-# - Skenario B: seluruh project di htdocs, file ini tetap di htdocs/public/.htaccess.
-#
-# PENTING: Jangan gunakan directive "Options" di InfinityFree (bisa memicu 403).
-# Options -Indexes
-# Options +FollowSymlinks
 
+# Catatan: Direktif "Options" (seperti Options -Indexes atau Options +FollowSymlinks)
+# dinonaktifkan karena memicu error HTTP 403 Forbidden pada server InfinityFree/free hosting.
 DirectoryIndex index.php
-
-# Blokir akses ke file sensitif yang mungkin ikut ter-upload ke document root.
-<FilesMatch "(^\.env|^\.git|composer\.(json|lock)|spark|phpunit\.xml\.dist)$">
-	<IfModule authz_core_module>
-		Require all denied
-	</IfModule>
-	<IfModule !authz_core_module>
-		Deny from all
-	</IfModule>
-</FilesMatch>
 
 <IfModule mod_rewrite.c>
 	RewriteEngine On
 
-	# Redirect Trailing Slashes...
+	# Redirect Trailing Slashes hanya untuk GET/HEAD agar POST tidak kehilangan body
+	RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$ [NC]
 	RewriteCond %{REQUEST_FILENAME} !-d
 	RewriteCond %{REQUEST_URI} (.+)/$
 	RewriteRule ^ %1 [L,R=301]
 
-	# Rewrite "www.example.com -> example.com"
-	RewriteCond %{HTTPS} !=on
-	RewriteCond %{HTTP_HOST} ^www\.(.+)$ [NC]
-	RewriteRule ^ http://%1%{REQUEST_URI} [R=301,L]
-
-	# Checks to see if the user is attempting to access a valid file
+	# Checks to see if the user is attempting to access a valid file or directory
 	RewriteCond %{REQUEST_FILENAME} !-f
 	RewriteCond %{REQUEST_FILENAME} !-d
 	RewriteRule ^ index.php [L,QSA]
@@ -50,3 +30,7 @@ DirectoryIndex index.php
 	# can be sent to index.php, and everything works as normal.
 	ErrorDocument 404 index.php
 </IfModule>
+
+# Disable server signature start
+ServerSignature Off
+# Disable server signature end

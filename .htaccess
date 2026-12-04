@@ -1,34 +1,20 @@
 # ----------------------------------------------------------------------
-# Root .htaccess - CI4 (InfinityFree / Shared Hosting Compatible)
+# Root .htaccess (InfinityFree & Shared Hosting Compatible)
 # ----------------------------------------------------------------------
-# Skenario B: SELURUH project di-upload ke htdocs (struktur CI4 tetap utuh).
-# File ini mengarahkan request ke public/ dan memblokir akses sensitif.
-#
-# Skenario A: ISI folder public/ dipindahkan ke root htdocs.
-# Jangan pakai file ini sebagai .htaccess root. Gunakan public/.htaccess
-# (salin/rename jadi .htaccess di root htdocs).
-# ----------------------------------------------------------------------
+# Digunakan jika seluruh folder project diunggah langsung ke root htdocs/.
+# Mengarahkan request ke folder public/ secara transparan dan melindungi
+# file/folder sensitif dari akses langsung browser.
 
-# Jangan gunakan directive "Options" di InfinityFree (dapat memicu 403).
-# Options -Indexes
-# Options +FollowSymLinks
+DirectoryIndex public/index.php index.php
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
-    RewriteBase /
 
-    # Blokir akses ke file/folder sensitif di root project (selain /public/).
-    RewriteCond %{REQUEST_URI} !^/public/
-    RewriteRule (^|/)(\.env|\.git|\.gitignore|composer\.(json|lock)|spark|phpunit\.xml\.dist|app|system|tests|writable|vendor)(/|$) - [F,L,NC]
+    # 1. Blokir akses langsung ke folder & file sensitif
+    RewriteRule ^(\.env|\.git|app|system|writable|tests|composer\.(json|lock)) - [F,L,NC]
 
-    # Arahkan semua request ke folder public/ jika belum menuju ke public/.
-    RewriteCond %{REQUEST_URI} !^/public/
-    RewriteRule ^(.*)$ public/$1 [L,QSA]
-</IfModule>
-
-<IfModule !mod_rewrite.c>
-    # Fallback terbatas jika mod_rewrite tidak aktif.
-    <IfModule mod_alias.c>
-        RedirectMatch 302 ^/$ /public/index.php
-    </IfModule>
+    # 2. Arahkan semua request ke folder public/ jika belum menuju ke public/
+    RewriteCond %{ENV:REDIRECT_STATUS} ^$
+    RewriteCond %{REQUEST_URI} !/(public)(/|$) [NC]
+    RewriteRule ^(.*)$ public/$1 [L]
 </IfModule>
